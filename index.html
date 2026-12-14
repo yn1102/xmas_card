@@ -43,9 +43,12 @@
            font-size:16px; font-weight:400; border:1px solid #d9b98c; border-radius:10px; background:#fff; color:#3a2a1a; }
   .row { display:flex; gap:10px; justify-content:flex-end; }
   #panel button.main { background:#b8322a; color:#fff; }
+  #music { position:fixed; top:calc(12px + env(safe-area-inset-top)); right:12px; z-index:5; padding:8px 14px; font-size:14px; }
 </style>
 </head>
 <body>
+
+<button id="music" type="button">🔇 點我放音樂</button>
 
 <div class="scene" role="button" tabindex="0" aria-label="翻轉卡片">
   <div class="enter"><div class="card">
@@ -141,6 +144,47 @@
     s.style.animationDelay = -Math.random() * 14 + 's';
     document.body.appendChild(s);
   }
+</script>
+<script>
+  // Jingle Bells（公版曲），用瀏覽器合成音樂盒音色；手機規定要點一下才能出聲
+  (() => {
+    const F = { C:523.25, D:587.33, E:659.25, F:698.46, G:783.99 };
+    const tune = ('E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 E1 D1 D1 E1 D2 G2 ' +
+                  'E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 G1 G1 F1 D1 C4').split(' ');
+    const btn = document.getElementById('music'), BEAT = .3;
+    let ctx, next = 0, on = false;
+
+    function note(freq, t, len) {
+      [[1, .16], [2, .05], [3, .02]].forEach(([mul, vol]) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = freq * mul;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(vol, t + .01);
+        g.gain.exponentialRampToValueAtTime(.001, t + Math.max(len, .4));
+        o.connect(g).connect(ctx.destination);
+        o.start(t); o.stop(t + Math.max(len, .4));
+      });
+    }
+    function schedule() {              // 快播完時排下一輪
+      if (ctx.currentTime < next - 1) return;
+      let t = Math.max(next, ctx.currentTime + .05);
+      tune.forEach(n => { const len = +n.slice(1) * BEAT; note(F[n[0]], t, len); t += len; });
+      next = t + 1;
+    }
+    function toggle() {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        ctx = new AC(); schedule(); setInterval(schedule, 500);
+      }
+      on = !on;
+      on ? ctx.resume() : ctx.suspend();
+      btn.textContent = on ? '🔊 音樂播放中' : '🔇 點我放音樂';
+    }
+    btn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
+    document.addEventListener('click', () => { if (!ctx) toggle(); });   // 第一次點畫面就開始
+    document.addEventListener('visibilitychange', () => { if (ctx && on) document.hidden ? ctx.suspend() : ctx.resume(); });
+  })();
 </script>
 </body>
 </html>
