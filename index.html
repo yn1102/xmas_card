@@ -10,7 +10,7 @@
   body { background:radial-gradient(circle at 50% 35%, #2f6b4f, #123326 75%);
          display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px;
          font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif; }
-  .scene { width:min(86vw, 52vh, 420px); aspect-ratio:2/3; perspective:1400px; container-type:inline-size; cursor:pointer; }
+  .scene { width:min(86vw, 48vh, 420px); aspect-ratio:2/3; perspective:1400px; container-type:inline-size; cursor:pointer; }
   .enter { width:100%; height:100%; transform-style:preserve-3d;
            animation:enter 2.4s cubic-bezier(.2,.7,.2,1) both; }
   .card { position:relative; width:100%; height:100%; transform-style:preserve-3d;
@@ -44,6 +44,8 @@
   .row { display:flex; gap:10px; justify-content:flex-end; }
   #panel button.main { background:#b8322a; color:#fff; }
   #music { position:fixed; top:calc(12px + env(safe-area-inset-top)); right:12px; z-index:5; padding:8px 14px; font-size:14px; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; padding:0 10px; }
+  a.btn { font-size:16px; border-radius:999px; padding:11px 22px; background:#fde68a; color:#5a3a2a; font-weight:700; text-decoration:none; }
 </style>
 </head>
 <body>
@@ -68,7 +70,10 @@
   </div></div>
 </div>
 <div class="hint">點一下卡片翻面</div>
-<button id="open" hidden>✏️ 改文字，傳給朋友</button>
+<div class="actions">
+  <button id="open" hidden>✏️ 改文字，傳給朋友</button>
+  <a class="btn" href="xmas_card.mp4" download="xmas_card.mp4">⬇️ 下載影片</a>
+</div>
 
 <form id="panel" hidden>
   <label>標題<input id="iTitle" maxlength="30"></label>
@@ -145,45 +150,18 @@
     document.body.appendChild(s);
   }
 </script>
+<audio id="song" src="music.mp3" loop preload="auto"></audio>
 <script>
-  // Jingle Bells（公版曲），用瀏覽器合成音樂盒音色；手機規定要點一下才能出聲
+  // 手機規定要點一下才能出聲
   (() => {
-    const F = { C:523.25, D:587.33, E:659.25, F:698.46, G:783.99 };
-    const tune = ('E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 E1 D1 D1 E1 D2 G2 ' +
-                  'E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 G1 G1 F1 D1 C4').split(' ');
-    const btn = document.getElementById('music'), BEAT = .3;
-    let ctx, next = 0, on = false;
-
-    function note(freq, t, len) {
-      [[1, .16], [2, .05], [3, .02]].forEach(([mul, vol]) => {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.frequency.value = freq * mul;
-        g.gain.setValueAtTime(0, t);
-        g.gain.linearRampToValueAtTime(vol, t + .01);
-        g.gain.exponentialRampToValueAtTime(.001, t + Math.max(len, .4));
-        o.connect(g).connect(ctx.destination);
-        o.start(t); o.stop(t + Math.max(len, .4));
-      });
-    }
-    function schedule() {              // 快播完時排下一輪
-      if (ctx.currentTime < next - 1) return;
-      let t = Math.max(next, ctx.currentTime + .05);
-      tune.forEach(n => { const len = +n.slice(1) * BEAT; note(F[n[0]], t, len); t += len; });
-      next = t + 1;
-    }
-    function toggle() {
-      if (!ctx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return;
-        ctx = new AC(); schedule(); setInterval(schedule, 500);
-      }
-      on = !on;
-      on ? ctx.resume() : ctx.suspend();
-      btn.textContent = on ? '🔊 音樂播放中' : '🔇 點我放音樂';
-    }
+    const song = document.getElementById('song'), btn = document.getElementById('music');
+    let started = false;
+    const label = () => btn.textContent = song.paused ? '🔇 點我放音樂' : '🔊 音樂播放中';
+    const toggle = () => { started = true; song.paused ? song.play().catch(label) : song.pause(); };
+    song.onplay = song.onpause = label;
     btn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
-    document.addEventListener('click', () => { if (!ctx) toggle(); });   // 第一次點畫面就開始
-    document.addEventListener('visibilitychange', () => { if (ctx && on) document.hidden ? ctx.suspend() : ctx.resume(); });
+    document.addEventListener('click', e => { if (!started && !e.target.closest('a')) toggle(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) song.pause(); });
   })();
 </script>
 </body>
