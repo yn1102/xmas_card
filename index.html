@@ -39,18 +39,21 @@
            background:#fff6d6; color:#5a3a2a; border-radius:20px 20px 0 0; box-shadow:0 -8px 30px rgba(0,0,0,.4);
            padding:18px 18px calc(18px + env(safe-area-inset-bottom)); }
   #panel label { display:block; font-size:14px; font-weight:700; margin-bottom:10px; }
-  #panel input, #panel textarea { display:block; width:100%; margin-top:4px; padding:10px; font:inherit;
+  #panel input, #panel textarea, #panel select { display:block; width:100%; margin-top:4px; padding:10px; font:inherit;
            font-size:16px; font-weight:400; border:1px solid #d9b98c; border-radius:10px; background:#fff; color:#3a2a1a; }
   .row { display:flex; gap:10px; justify-content:flex-end; }
+  .row.tools { margin-bottom:12px; }
+  .row.tools button { font-size:14px; padding:7px 14px; }
   #panel button.main { background:#b8322a; color:#fff; }
-  #music { position:fixed; top:calc(12px + env(safe-area-inset-top)); right:12px; z-index:5; padding:8px 14px; font-size:14px; }
+  #music { position:fixed; top:calc(12px + env(safe-area-inset-top)); right:12px; z-index:5; width:44px; height:44px; padding:0; font-size:20px; }
+  #music.off { opacity:.45; }
   .actions { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; padding:0 10px; }
   a.btn { font-size:16px; border-radius:999px; padding:11px 22px; background:#fde68a; color:#5a3a2a; font-weight:700; text-decoration:none; }
 </style>
 </head>
 <body>
 
-<button id="music" type="button">🔇 點我放音樂</button>
+<button id="music" type="button" class="off" aria-label="播放或暫停音樂">🎵</button>
 
 <div class="scene" role="button" tabindex="0" aria-label="翻轉卡片">
   <div class="enter"><div class="card">
@@ -76,6 +79,12 @@
 </div>
 
 <form id="panel" hidden>
+  <label>選擇模板<select id="iTpl"></select></label>
+  <div class="row tools">
+    <button type="button" id="add">＋ 新增模板</button>
+    <button type="button" id="del">刪除這個</button>
+  </div>
+  <label>模板名稱（只有你看得到）<input id="iName" maxlength="20"></label>
   <label>標題<input id="iTitle" maxlength="30"></label>
   <label>內容<textarea id="iBody" rows="6" maxlength="200"></textarea></label>
   <label>署名<input id="iSign" maxlength="30"></label>
@@ -105,28 +114,64 @@
   let received = null;
   try { if (location.hash.length > 1) received = decode(location.hash.slice(1)); } catch (e) {}
 
-  if (Array.isArray(received)) {
+  // 模板存在這支手機的瀏覽器裡
+  const KEY = 'xmas-templates';
+  let store;
+  try { store = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!store || !store.list || !store.list.length) {
+    let d = keys.map(k => $('v' + k).textContent);
+    try { d = JSON.parse(localStorage.getItem('xmas-draft')) || d; } catch (e) {}
+    store = { cur: 0, list: [{ name: '模板 1', d }] };
+  }
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+  const current = () => store.list[store.cur];
+  const label = (t, i) => t.name || `模板 ${i + 1}`;
+
+  function fill() {
+    $('iTpl').replaceChildren(...store.list.map((t, i) => new Option(label(t, i), i)));
+    $('iTpl').value = store.cur;
+    $('iName').value = current().name;
+    keys.forEach((k, i) => $('i' + k).value = current().d[i]);
+    show(current().d);
+  }
+  function save() {
+    current().name = $('iName').value;
+    current().d = read();
+    $('iTpl').options[store.cur].text = label(current(), store.cur);
+    show(current().d);
+    persist();
+    history.replaceState(null, '', '#' + encode(current().d));   // 目前網址就是專屬連結
+  }
+
+  // 網址是自己某個模板的內容時（例如重新整理），仍可編輯
+  const mine = Array.isArray(received) ? store.list.findIndex(t => encode(t.d) === location.hash.slice(1)) : -1;
+  if (Array.isArray(received) && mine < 0) {
     show(received);                       // 收件人：只看卡片
   } else {                                // 寄件人：可以編輯
-    let draft = keys.map(k => $('v' + k).textContent);
-    try { draft = JSON.parse(localStorage.getItem('xmas-draft')) || draft; } catch (e) {}
-    keys.forEach((k, i) => $('i' + k).value = draft[i]);
-    show(draft);
+    if (mine >= 0) store.cur = mine;
+    fill();
     $('open').hidden = false;
   }
 
-  function save() {
-    const d = read();
-    show(d);
-    try { localStorage.setItem('xmas-draft', JSON.stringify(d)); } catch (e) {}
-    history.replaceState(null, '', '#' + encode(d));   // 目前網址就是專屬連結
-  }
+  $('iTpl').onchange = () => { store.cur = +$('iTpl').value; fill(); save(); };
+  $('add').onclick = () => {
+    store.list.push({ name: `模板 ${store.list.length + 1}`, d: [...current().d] });
+    store.cur = store.list.length - 1;
+    fill(); save();
+  };
+  $('del').onclick = () => {
+    if (store.list.length === 1) return alert('至少要保留一個模板');
+    if (!confirm(`要刪除「${label(current(), store.cur)}」嗎？`)) return;
+    store.list.splice(store.cur, 1);
+    store.cur = Math.max(0, store.cur - 1);
+    fill(); save();
+  };
   $('open').onclick = () => {
     clearTimeout(timer);
     if (turns % 2 === 0) flip();
     $('panel').hidden = false;
   };
-  $('panel').oninput = save;
+  $('panel').oninput = e => { if (e.target.id !== 'iTpl') save(); };
   $('done').onclick = () => { save(); $('panel').hidden = true; };
   $('panel').onsubmit = async e => {
     e.preventDefault();
@@ -156,7 +201,7 @@
   (() => {
     const song = document.getElementById('song'), btn = document.getElementById('music');
     let started = false;
-    const label = () => btn.textContent = song.paused ? '🔇 點我放音樂' : '🔊 音樂播放中';
+    const label = () => btn.classList.toggle('off', song.paused);
     const toggle = () => { started = true; song.paused ? song.play().catch(label) : song.pause(); };
     song.onplay = song.onpause = label;
     btn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
