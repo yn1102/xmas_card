@@ -76,7 +76,7 @@
 <div class="hint">點一下卡片翻面</div>
 <div class="actions">
   <button id="open" hidden>✏️ 改文字，傳給朋友</button>
-  <a class="btn" href="xmas_card.mp4" download="xmas_card.mp4">⬇️ 下載影片</a>
+  <a class="btn" id="dl" href="xmas_card.mp4" download="xmas_card.mp4">⬇️ 下載影片</a>
 </div>
 
 <form id="panel" hidden>
@@ -197,6 +197,7 @@
   }
 </script>
 <audio id="song" src="music.mp3" loop preload="auto"></audio>
+<script src="video.js"></script>
 <script>
   // 手機規定要點一下才能出聲
   (() => {
@@ -208,6 +209,52 @@
     btn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
     document.addEventListener('click', e => { if (!started && !e.target.closest('a')) toggle(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) song.pause(); });
+  })();
+</script>
+<script>
+  // 下載影片：用目前卡片上的文字在瀏覽器內即時錄製（約 14 秒）。
+  // 瀏覽器不支援錄影時，維持原本的連結（下載預設文字的 xmas_card.mp4）。
+  (() => {
+    const btn = document.getElementById('dl'), IDLE = '⬇️ 下載影片';
+    if (!window.XmasVideo || !XmasVideo.supported()) return;
+    const text = () => ({ title: document.getElementById('vTitle').textContent,
+                          body: document.getElementById('vBody').textContent,
+                          sign: document.getElementById('vSign').textContent });
+    let busy = false, file = null, fileKey = '';
+    const reset = () => { if (!busy) { file = null; btn.textContent = IDLE; } };
+    ['input', 'change'].forEach(ev => document.getElementById('panel').addEventListener(ev, reset));
+
+    async function deliver() {
+      // 手機優先用分享選單（可存到相簿、傳 LINE）；電腦直接下載
+      if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: '聖誕卡片 🎄' }); return; }
+        catch (e) { if (e.name === 'AbortError') return; }
+      }
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name });
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+
+    btn.addEventListener('click', async e => {
+      e.preventDefault();
+      if (busy) return;
+      const d = text(), key = JSON.stringify(d);
+      if (file && key === fileKey) return deliver();
+      busy = true; file = null; btn.style.opacity = .7;
+      btn.textContent = '⏳ 影片製作中 0%（請保持畫面開啟）';
+      try {
+        const blob = await XmasVideo.make({ ...d, img: document.querySelector('.front img'), music: 'music.mp3',
+          onProgress: p => btn.textContent = `⏳ 影片製作中 ${Math.round(p * 100)}%（請保持畫面開啟）` });
+        file = new File([blob], 'xmas_card.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'), { type: blob.type });
+        fileKey = key;
+        btn.textContent = '✅ 完成！點此儲存影片';
+      } catch (err) {
+        console.error(err);
+        btn.textContent = IDLE;
+        alert('客製影片製作失敗，改為下載預設影片');
+        Object.assign(document.createElement('a'), { href: 'xmas_card.mp4', download: 'xmas_card.mp4' }).click();
+      }
+      busy = false; btn.style.opacity = '';
+    });
   })();
 </script>
 </body>
